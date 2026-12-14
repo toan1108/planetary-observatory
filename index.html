@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Planetary Observatory · Brandenburg &amp; Mũi Cà Mau</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0f14;
+    --panel: #111720;
+    --panel-2: #161f2b;
+    --border: #243041;
+    --text: #e6edf3;
+    --muted: #8b9bb0;
+    --cyan: #22d3ee;
+    --amber: #f59e0b;
+    --rose: #f43f5e;
+    --emerald: #10b981;
+    --violet: #a78bfa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 12px; overflow: hidden; }
+
+  header {
+    height: 44px; background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .brand h1 { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .site-switcher { display: flex; gap: 3px; background: var(--bg); padding: 2px; border: 1px solid var(--border); border-radius: 4px; }
+  .site-btn {
+    background: transparent; color: var(--muted); border: 1px solid transparent;
+    padding: 3px 8px; border-radius: 3px; cursor: pointer; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  }
+  .site-btn:hover { color: var(--text); }
+  .site-btn.active { color: var(--cyan); border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.14); }
+  .lock-pill {
+    font-family: var(--mono); font-size: 9.5px; padding: 2px 6px; border-radius: 3px;
+    background: rgba(244, 63, 94, 0.14); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4);
+  }
+  .focal-bar { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+  .focal-lbl { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 1px; }
+  .focal-btn {
+    background: transparent; color: var(--muted); border: 1px solid var(--border);
+    padding: 3px 6px; border-radius: 4px; cursor: pointer; font-size: 10.5px; white-space: nowrap;
+  }
+  .focal-btn:hover, .focal-btn.active { color: var(--emerald); border-color: var(--emerald); background: rgba(16, 185, 129, 0.12); }
+
+  .workspace {
+    height: calc(100vh - 44px);
+    display: grid;
+    grid-template-columns: 388px 1fr 312px;
+  }
+
+  .panel { background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
+  .left-panel { border-right: 1px solid var(--border); }
+  .right-panel { border-left: 1px solid var(--border); }
+
+  .panel-head {
+    padding: 8px 11px; border-bottom: 1px solid var(--border); background: var(--panel-2);
+    display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-shrink: 0;
+  }
+  .panel-head h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); }
+
+  .pinned-top {
+    padding: 8px 11px; border-bottom: 1px solid var(--border); background: #0e141c; flex-shrink: 0;
+  }
+  .scroll-y { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 9px 11px; }
+  .scroll-y::-webkit-scrollbar { width: 5px; }
+  .scroll-y::-webkit-scrollbar-thumb { background: #293649; border-radius: 3px; }
+
+  .card {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px;
+    padding: 8px 9px; margin-bottom: 8px;
+  }
+  .card:last-child { margin-bottom: 0; }
+  .card-hdr {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+  }
+
+  .coord-line { font-family: var(--mono); font-size: 11px; color: var(--cyan); }
+  .footprint-legend { display: flex; gap: 8px; flex-wrap: wrap; font-family: var(--mono); font-size: 9.5px; margin-top: 4px; color: var(--muted); }
+  .fp-dot { display: inline-block; width: 8px; height: 8px; margin-right: 3px; vertical-align: middle; }
+
+  .summary-box {
+    margin-top: 7px; padding: 7px 8px; background: rgba(17, 29, 41, 0.9);
+    border: 1px solid rgba(34, 211, 238, 0.35); border-radius: 4px;
+    font-size: 11px; line-height: 1.42; color: var(--text);
+  }
+  .sum-line { margin-bottom: 3px; }
+  .sum-line:last-child { margin-bottom: 0; }
+  .sum-k { font-family: var(--mono); font-size: 10px; color: var(--cyan); font-weight: 600; margin-right: 4px; }
+
+  .sensor-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .sensor-table th {
+    font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+    text-align: left; padding: 0 4px 4px 0; border-bottom: 1px solid var(--border);
+  }
+  .sensor-table th:last-child { text-align: right; padding-right: 0; width: 40%; }
+  .sensor-table td {
+    padding: 4px 4px 4px 0; border-bottom: 1px solid rgba(36, 48, 65, 0.5); vertical-align: middle;
+  }
+  .sensor-table tr:last-child td { border-bottom: none; }
+  .sensor-table td.chk-col { width: 20px; text-align: center; }
+  .sensor-table input[type=checkbox], .sensor-table input[type=radio] { accent-color: var(--cyan); cursor: pointer; vertical-align: middle; }
+  .sensor-table input:disabled { cursor: not-allowed; opacity: 0.4; }
+  .s-plain { font-size: 11px; font-weight: 600; color: var(--text); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s-tech { font-family: var(--mono); font-size: 9px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s-val { font-family: var(--mono); font-size: 10px; text-align: right; line-height: 1.22; word-break: break-word; }
+  .v-cyan { color: var(--cyan); }
+  .v-amber { color: #fcd34d; }
+  .v-rose { color: #fda4af; }
+  .v-muted { color: var(--muted); }
+
+  .mode-row { display: flex; flex-wrap: nowrap; gap: 2px; margin-top: 3px; }
+  .s2-pill {
+    font-family: var(--mono); font-size: 8.5px; padding: 1px 4px; border-radius: 3px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; white-space: nowrap;
+  }
+  .s2-pill.active { border-color: var(--cyan); color: var(--cyan); background: rgba(34, 211, 238, 0.14); }
+  .s2-pill.cmp.active { border-color: var(--amber); color: #fcd34d; background: rgba(245, 158, 11, 0.15); }
+
+  .esri-inline {
+    margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 10.5px; color: var(--muted);
+  }
+  .esri-row { display: flex; justify-content: space-between; padding: 2px 0; }
+  .inv-note {
+    margin-top: 4px; padding: 5px 7px; background: rgba(245,158,11,0.12);
+    border-left: 2px solid var(--amber); color: #fcd34d; font-size: 10.5px; line-height: 1.38;
+  }
+
+  .ctrl-box { padding: 7px 11px; border-top: 1px solid var(--border); background: var(--panel-2); font-size: 11px; flex-shrink: 0; }
+  .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  input[type=range] { flex: 1; accent-color: var(--cyan); }
+
+  .badge {
+    display: inline-block; font-family: var(--mono); font-size: 9.5px; padding: 1.5px 5px; border-radius: 3px;
+  }
+  .b-cyan { background: rgba(34,211,238,0.14); color: var(--cyan); border: 1px solid rgba(34,211,238,0.35); }
+  .b-amber { background: rgba(245,158,11,0.14); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+  .b-rose { background: rgba(244,63,94,0.14); color: #fda4af; border: 1px solid rgba(244,63,94,0.4); }
+  .b-green { background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+  .b-violet { background: rgba(167,139,250,0.14); color: #c4b5fd; border: 1px solid rgba(167,139,250,0.4); }
+
+  .map-wrap { position: relative; height: 100%; background: #070a0e; }
+  #map { width: 100%; height: 100%; background: #070a0e; }
+  .pixelated-overlay { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  .map-hint {
+    position: absolute; top: 10px; left: 10px; z-index: 650; pointer-events: none;
+    background: rgba(11, 15, 20, 0.88); border: 1px solid var(--border); border-radius: 4px;
+    padding: 4px 8px; font-size: 11px; color: var(--text); white-space: nowrap;
+  }
+  .map-hud-br {
+    position: absolute; bottom: 26px; right: 10px; z-index: 650;
+    display: flex; flex-direction: column; gap: 4px; align-items: flex-end;
+  }
+  .zoom-box {
+    display: flex; flex-direction: column; background: rgba(17, 23, 32, 0.94);
+    border: 1px solid var(--border); border-radius: 4px; overflow: hidden;
+  }
+  .zbtn {
+    width: 30px; height: 28px; border: none; background: transparent; color: var(--text);
+    font-size: 15px; cursor: pointer; border-bottom: 1px solid var(--border);
+  }
+  .zbtn:last-child { border-bottom: none; font-size: 11px; font-family: var(--mono); }
+  .zbtn:hover:not(:disabled) { background: #1e293b; color: var(--cyan); }
+  .zbtn:disabled { color: #3b4758; cursor: not-allowed; }
+  .zoom-readout {
+    background: rgba(11, 15, 20, 0.9); border: 1px solid var(--border); border-radius: 4px;
+    padding: 4px 8px; font-family: var(--mono); font-size: 10px; color: var(--muted);
+  }
+  .wipe-bar {
+    position: absolute; bottom: 26px; left: 10px; z-index: 650;
+    background: rgba(11, 15, 20, 0.94); border: 1px solid var(--amber); border-radius: 6px;
+    padding: 5px 9px; display: none; align-items: center; gap: 8px; font-size: 10.5px;
+    white-space: nowrap; font-family: var(--mono);
+  }
+  .wipe-bar.show { display: flex; }
+  .wipe-bar input[type=range] { width: 100px; flex: none; }
+  .place-lbl {
+    font-family: var(--mono); font-size: 10px; font-weight: 600; color: rgba(230,237,243,0.92);
+    text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap; pointer-events: none;
+  }
+
+  .form-group { margin-bottom: 6px; }
+  .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+  .form-group label, .form-row-2 label { display: block; font-size: 10px; color: var(--muted); margin-bottom: 2px; }
+  .form-group select, .form-group input, .form-group textarea, .form-row-2 input {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 5px 7px; font-family: var(--sans); font-size: 11px;
+  }
+  .btn-primary {
+    width: 100%; padding: 7px; background: rgba(16, 185, 129, 0.16); color: #6ee7b7;
+    border: 1px solid var(--emerald); border-radius: 4px; font-weight: 600; font-size: 11.5px; cursor: pointer;
+  }
+  .btn-primary:hover { background: rgba(16, 185, 129, 0.28); }
+  .note-item { padding: 7px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; margin-bottom: 6px; }
+  .note-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-size: 10px; color: var(--muted); gap: 4px; flex-wrap: wrap; }
+  .note-text { font-size: 11px; line-height: 1.4; }
+
+  .lens-card {
+    background: #0e1621; border: 1px solid rgba(34, 211, 238, 0.35); border-radius: 5px;
+    padding: 8px 9px; margin-bottom: 8px;
+  }
+  .lens-pills { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 6px; }
+  .lens-pill {
+    font-family: var(--mono); font-size: 9px; padding: 1px 5px; border-radius: 3px;
+    background: rgba(34, 211, 238, 0.12); color: #a5f3fc; border: 1px solid rgba(34, 211, 238, 0.28);
+  }
+  .lens-sec { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(36, 48, 65, 0.7); }
+  .lens-lbl {
+    font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em;
+    margin-bottom: 2px; text-transform: uppercase;
+  }
+  .lens-line { font-size: 10.5px; line-height: 1.38; color: var(--text); margin-bottom: 3px; }
+  .lens-line:last-child { margin-bottom: 0; }
+  .lens-line b { color: #cbd5e1; font-weight: 600; }
+  .lens-item { font-size: 10.5px; line-height: 1.35; color: var(--text); margin-bottom: 3px; }
+  .lens-item:last-child { margin-bottom: 0; }
+  .lens-k { font-family: var(--mono); font-size: 9px; color: var(--cyan); font-weight: 600; margin-right: 4px; }
+  .lens-more summary {
+    cursor: pointer; font-family: var(--mono); font-size: 9.5px; color: var(--muted);
+    margin-top: 2px; user-select: none;
+  }
+  .lens-more summary:hover { color: var(--cyan); }
+  .lens-more[open] summary { margin-bottom: 3px; }
+  .lens-synth {
+    font-size: 10.5px; line-height: 1.42; color: #fde68a;
+    background: rgba(245, 158, 11, 0.08); border-left: 2px solid var(--amber);
+    padding: 5px 7px; border-radius: 3px;
+  }
+  .lens-ask {
+    margin-top: 6px; padding: 5px 7px; border-radius: 4px; cursor: pointer;
+    background: rgba(16, 185, 129, 0.10); border: 1px solid rgba(16, 185, 129, 0.35);
+    font-size: 10.5px; line-height: 1.35; color: #d1fae5;
+  }
+  .lens-ask:hover { background: rgba(16, 185, 129, 0.18); }
+  .lens-ask b { font-family: var(--mono); font-size: 9px; color: #6ee7b7; letter-spacing: 0.04em; margin-right: 4px; }
+
+  .leaflet-tooltip.zone-tip {
+    background: rgba(11,15,20,0.92); border: 1px solid var(--cyan); color: var(--text);
+    font-size: 11px; padding: 5px 8px; box-shadow: none;
+  }
+  .leaflet-tooltip.swot-tip {
+    background: rgba(11,15,20,0.92); border: 1px solid #38bdf8; color: #bae6fd; font-size: 10.5px; padding: 3px 6px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>Planetary Observatory</h1>
+    <div class="site-switcher">
+      <button class="site-btn active" id="sbtn-brandenburg" onclick="switchSite('brandenburg')">Brandenburg 52.2°N</button>
+      <button class="site-btn" id="sbtn-camau" onclick="switchSite('camau')">Mũi Cà Mau 8.6°N</button>
+    </div>
+    <span class="lock-pill" id="lockPill">LOCKED 20.5×20 km</span>
+  </div>
+  <div class="focal-bar">
+    <span class="focal-lbl">Examples:</span>
+    <span id="focalButtons"></span>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- LEFT PANEL -->
+  <aside class="panel left-panel">
+    <div class="panel-head">
+      <h2>Sensor Measurements</h2>
+      <span class="badge b-cyan" id="activeCountBadge">-- / 18</span>
+    </div>
+    <div class="pinned-top" id="leftPinnedTop"></div>
+    <div class="scroll-y" id="leftPanelScroll"></div>
+    <div class="ctrl-box">
+      <div class="ctrl-row">
+        <span>Surface Opacity</span>
+        <input type="range" id="opacitySlider" min="20" max="100" value="80" oninput="updateOpacity(this.value)" />
+        <span id="opacityVal" style="font-family:var(--mono);width:32px;text-align:right">80%</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER MAP -->
+  <main class="map-wrap">
+    <div id="map"></div>
+    <div class="map-hint">Click map to inspect point</div>
+
+    <div class="wipe-bar" id="wipeBar">
+      <span id="wipeCloudLabel">S2 Cloud</span>
+      <input type="range" id="wipeSlider" min="0" max="100" value="50" oninput="updateWipe(this.value)" />
+      <span>S1 Radar</span>
+    </div>
+
+    <div class="map-hud-br">
+      <div class="zoom-box">
+        <button class="zbtn" id="btnZoomIn" title="Zoom In" onclick="map.zoomIn()">+</button>
+        <button class="zbtn" id="btnZoomOut" title="Locked at Pilot Bounds" onclick="map.zoomOut()">−</button>
+        <button class="zbtn" title="Fit Locked Frame" onclick="resetBounds()">FIT</button>
+      </div>
+      <div class="zoom-readout" id="zoomReadout">z-- · LOCKED MIN</div>
+    </div>
+  </main>
+
+  <!-- RIGHT PANEL -->
+  <aside class="panel right-panel">
+    <div class="panel-head">
+      <h2>Ground Observations</h2>
+      <span class="badge b-green">SEPARATE LAYER</span>
+    </div>
+    <div class="scroll-y" id="rightPanelBody"></div>
+  </aside>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data/blind_spot_bank.js"></script>
+<script>
+const SITES = {
+  brandenburg: { id: "brandenburg", basePath: "", defaultFocal: "reesdorf" },
+  camau: { id: "camau", basePath: "sites/camau/", defaultFocal: "west_accretion" }
+};
+let currentSiteId = "brandenburg";
+let DATA = null;
+let map = null;
+let minLockedZoom = 11.25;
+let currentPoint = { lat: 52.2206, lon: 12.9209 };
+let activeFocalId = "reesdorf";
+let rasterOpacity = 0.80;
+
+let activeSurface = "esri_base";
+let s2Mode = "cloudy";
+
+const sparseState = {
+  era5: true, gpm: false, chirps: false, s5p: false, gbif: false, viirs: false,
+  wdpa: false, jrc: false, hansen: false, gedi: true, swot: true
+};
+
+const overlays = {};
+const vectorGroups = {};
+const tileBuffers = [];
+let footprintGroup = null;
+let macroCellHighlight = null;
+let notePinsGroup = null;
+let esriAbort = null;
+const esriCache = {};
+let lastCell = null;
+let lastFocal = null;
+let lastEsriMeta = null;
+let lastToggledId = null;
+
+const WC_LABELS = {
+  10: "Tree cover", 20: "Shrubland", 30: "Grassland", 40: "Cropland",
+  50: "Built-up", 60: "Bare ground", 80: "Open water", 90: "Wetland", 95: "Mangrove"
+};
+const DW_LABELS = {
+  0: "Water", 1: "Trees", 2: "Grass", 3: "Flooded veg",
+  4: "Crops", 5: "Shrub", 6: "Built", 7: "Bare", 8: "Snow/ice"
+};
+// Unified broad land-cover groups for cross-model conflict detection across ALL classes
+const WC_GROUP = { 10: "forest", 20: "shrub", 30: "grass", 40: "crops", 50: "built", 60: "bare", 80: "water", 90: "wetland", 95: "forest" };
+const DW_GROUP = { 0: "water", 1: "forest", 2: "grass", 3: "wetland", 4: "crops", 5: "shrub", 6: "built", 7: "bare", 8: "snow" };
+const R_EARTH = 6378137.0;
+
+async function loadDataTile(idx, basePath = "") {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        resolve(ctx.getImageData(0, 0, c.width, c.height));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = `${basePath}data/tiles/data_tile_${idx}.png`;
+  });
+}
+
+async function init() {
+  const q = new URLSearchParams(window.location.search).get("site");
+  const startSite = (q && SITES[q]) ? q : "brandenburg";
+  await switchSite(startSite);
+}
+
+async function switchSite(siteId) {
+  const spec = SITES[siteId] || SITES.brandenburg;
+  const reqId = siteId;
+  currentSiteId = spec.id;
+  const basePath = spec.basePath;
+
+  if (esriAbort) { try { esriAbort.abort(); } catch {} esriAbort = null; }
+  document.querySelectorAll(".site-btn").forEach(b => b.classList.toggle("active", b.id === `sbtn-${currentSiteId}`));
+
+  activeSurface = "esri_base";
+  s2Mode = "cloudy";
+  const wipeBar = document.getElementById("wipeBar");
+  if (wipeBar) wipeBar.classList.remove("show");
+
+  tileBuffers.length = 0;
+  lastEsriMeta = null;
+  lastToggledId = null;
+  Object.keys(overlays).forEach(k => delete overlays[k]);
+  Object.keys(vectorGroups).forEach(k => delete vectorGroups[k]);
+  if (map) { try { map.stop(); map.remove(); } catch {} map = null; }
+
+  const [resp, ...tiles] = await Promise.all([
+    fetch(`${basePath}data/observatory_data.json`),
+    loadDataTile(1, basePath), loadDataTile(2, basePath), loadDataTile(3, basePath), loadDataTile(4, basePath), loadDataTile(5, basePath)
+  ]);
+  if (currentSiteId !== reqId) return;
+
+  DATA = await resp.json();
+  tiles.forEach((t, i) => { tileBuffers[i] = t; });
+
+  const dims = DATA.meta?.dims_km || [20.5, 20.0];
+  document.getElementById("lockPill").textContent = `LOCKED ${dims[0]}×${dims[1]} km`;
+  const cd = DATA.scene_dates?.s2_cloudy_date;
+  document.getElementById("wipeCloudLabel").textContent = cd ? `S2 Cloud ${cd.slice(5)}` : "S2 Cloud";
+
+  const first = DATA.focal_sites.find(s => s.id === spec.defaultFocal) || DATA.focal_sites[0];
+  activeFocalId = first.id;
+  currentPoint = { lat: first.lat, lon: first.lon };
+
+  buildFocalButtons();
+  initMap(basePath);
+  inspectCoordinate(first.lat, first.lon, first.id);
+}
+
+function buildFocalButtons() {
+  const labels = {
+    reesdorf: "Reesdorf (Village)",
+    blankensee: "Blankensee (Wetland)",
+    beelitz_heath: "Beelitz (Heath)",
+    salzbrunn: "Salzbrunn (Farms)"
+  };
+  document.getElementById("focalButtons").innerHTML = DATA.focal_sites.map(s =>
+    `<button class="focal-btn ${s.id === activeFocalId ? 'active' : ''}" id="fbtn-${s.id}" onclick="jumpFocal('${s.id}')">${labels[s.id] || s.name}</button>`
+  ).join(" ");
+}
+
+function initMap(basePath = "") {
+  const b = DATA.meta.bbox;
+  const bounds = L.latLngBounds([b.s, b.w], [b.n, b.e]);
+
+  map = L.map("map", {
+    center: DATA.meta.center,
+    zoom: 12,
+    maxBounds: bounds,
+    maxBoundsViscosity: 1.0,
+    maxZoom: 18.5,
+    zoomSnap: 0.25,
+    zoomDelta: 0.5,
+    zoomControl: false,
+    attributionControl: true
+  });
+
+  L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
+
+  const esriAttr = currentSiteId === "camau" ? "Esri, Maxar, Earthstar Geographics" : "Esri, Vantor/Maxar, GeoBasis-DE";
+  overlays.esri_base = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 19, attribution: esriAttr }
+  ).addTo(map);
+
+  map.fitBounds(bounds, { padding: [0, 0], animate: false });
+  minLockedZoom = map.getZoom();
+  map.setMinZoom(minLockedZoom);
+
+  const outer = [[90, -180], [90, 180], [-90, 180], [-90, -180]];
+  const hole = [[b.s, b.w], [b.n, b.w], [b.n, b.e], [b.s, b.e]];
+  L.polygon([outer, hole], { color: "#22d3ee", weight: 2, fillColor: "#05070a", fillOpacity: 0.85, interactive: false }).addTo(map);
+
+  const landmarks = DATA.landmarks || [
+    ["Reesdorf", 52.223, 12.918],
+    ["Borkheide", 52.230, 12.860],
+    ["Beelitz", 52.235, 12.978],
+    ["Seddiner See", 52.273, 13.025],
+    ["Blankensee", 52.235, 13.105],
+    ["Salzbrunn", 52.178, 12.942]
+  ];
+  landmarks.forEach(([txt, la, lo]) => {
+    L.marker([la, lo], {
+      interactive: false,
+      icon: L.divIcon({ className: "place-lbl", html: txt, iconSize: [96, 14], iconAnchor: [48, 7] })
+    }).addTo(map);
+  });
+
+  const imgBounds = [[b.s, b.w], [b.n, b.e]];
+  const rasters = {
+    viirs: `${basePath}layers/viirs_2025.png`,
+    dem: `${basePath}layers/dem_30m.png`,
+    lst: `${basePath}layers/landsat_lst_summer2025.png`,
+    jrc: `${basePath}layers/jrc_water_30m.png`,
+    hansen: `${basePath}layers/hansen_loss_30m.png`,
+    gedi: `${basePath}layers/gedi_tracks_25m.png`,
+    s2_summer: `${basePath}layers/s2_summer_clean_2025.png`,
+    s2_winter: `${basePath}layers/s2_winter_2025.png`,
+    s2_cloudy: `${basePath}layers/s2_cloudy_pass_2025.png`,
+    s1_radar: `${basePath}layers/s1_radar_sameweek_2025.png`,
+    worldcover: `${basePath}layers/worldcover_10m.png`,
+  };
+  for (const [id, url] of Object.entries(rasters)) {
+    overlays[id] = L.imageOverlay(url, imgBounds, {
+      opacity: rasterOpacity,
+      className: "pixelated-overlay"
+    });
+  }
+
+  buildVectorLayers();
+
+  DATA.focal_sites.forEach(s => {
+    const m = L.circleMarker([s.lat, s.lon], {
+      radius: 5.5, color: "#10b981", weight: 2, fillColor: "#064e3b", fillOpacity: 0.9
+    }).addTo(map);
+    m.bindTooltip(`<strong>${s.name}</strong>`, { className: "zone-tip" });
+    m.on("click", (ev) => { L.DomEvent.stopPropagation(ev); jumpFocal(s.id); });
+  });
+
+  footprintGroup = L.layerGroup().addTo(map);
+  macroCellHighlight = L.layerGroup().addTo(map);
+  notePinsGroup = L.layerGroup().addTo(map);
+
+  Object.entries(sparseState).forEach(([id, on]) => { if (on) toggleSparse(id, true); });
+  lastToggledId = null;
+  renderNotePins();
+
+  map.on("click", (e) => {
+    if (!bounds.contains(e.latlng)) return;
+    activeFocalId = null;
+    document.querySelectorAll(".focal-btn").forEach(el => el.classList.remove("active"));
+    inspectCoordinate(e.latlng.lat, e.latlng.lng, null);
+  });
+
+  map.on("zoomend", syncZoomUI);
+  syncZoomUI();
+}
+
+function buildVectorLayers() {
+  vectorGroups.era5 = L.layerGroup();
+  DATA.macro_grids.era5.forEach(c => {
+    const r = L.rectangle(c.bounds, { color: "#22d3ee", weight: 1.2, dashArray: "4,4", fillColor: "#0e7490", fillOpacity: 0.06 });
+    r.bindTooltip(`<strong>Regional Weather (~11.1 km)</strong><br/>Temp: ${c.temp_c}°C · Soil: ${Math.round(c.soil_m3 * 100)}%`, { className: "zone-tip" });
+    r.addTo(vectorGroups.era5);
+  });
+
+  vectorGroups.gpm = L.layerGroup();
+  DATA.macro_grids.gpm.forEach(c => {
+    const r = L.rectangle(c.bounds, { color: "#38bdf8", weight: 1.4, fillColor: "#0284c7", fillOpacity: 0.1 });
+    r.bindTooltip(`<strong>NASA Rain (~11.1 km)</strong><br/>2025: ${c.rain_mm_2025 ?? "N/A"} mm`, { className: "zone-tip" });
+    r.addTo(vectorGroups.gpm);
+  });
+
+  vectorGroups.chirps = L.layerGroup();
+  (DATA.macro_grids.chirps || []).forEach(c => {
+    const r = L.rectangle(c.bounds, { color: "#2dd4bf", weight: 1.3, fillColor: "#0d9488", fillOpacity: 0.14 });
+    r.bindTooltip(`<strong>CHIRPS Rain (~5.5 km)</strong><br/>2025: ${c.rain_mm_2025} mm`, { className: "zone-tip" });
+    r.addTo(vectorGroups.chirps);
+  });
+
+  vectorGroups.s5p = L.layerGroup();
+  DATA.macro_grids.s5p.forEach(c => {
+    const intensity = Math.min(1, Math.max(0.05, c.no2_umol / 60));
+    const r = L.rectangle(c.bounds, { color: "#a78bfa", weight: 1, fillColor: "#7c3aed", fillOpacity: 0.08 + intensity * 0.24 });
+    r.bindTooltip(`<strong>Air NO₂ (~5.5 km)</strong><br/>${c.no2_umol} µmol/m²`, { className: "zone-tip" });
+    r.addTo(vectorGroups.s5p);
+  });
+
+  vectorGroups.gbif = L.layerGroup();
+  const ig = DATA.inspect_grid;
+  const gdx = (ig.e - ig.w) / ig.gbif_nx, gdy = (ig.n - ig.s) / ig.gbif_ny;
+  for (let j = 0; j < ig.gbif_ny; j++) {
+    for (let i = 0; i < ig.gbif_nx; i++) {
+      const cnt = ig.gbif_matrix[j][i];
+      const latN = ig.n - j * gdy, latS = ig.n - (j + 1) * gdy;
+      const lonW = ig.w + i * gdx, lonE = ig.w + (i + 1) * gdx;
+      const col = cnt === 0 ? "#f43f5e" : cnt < 200 ? "#f59e0b" : "#10b981";
+      const op = cnt === 0 ? 0.2 : Math.min(0.4, 0.06 + Math.log10(cnt + 1) * 0.08);
+      const r = L.rectangle([[latS, lonW], [latN, lonE]], { color: col, weight: 1, fillColor: col, fillOpacity: op });
+      r.bindTooltip(`<strong>GBIF (~2.5 km)</strong><br/>${cnt.toLocaleString()} records`, { className: "zone-tip" });
+      r.addTo(vectorGroups.gbif);
+    }
+  }
+
+  vectorGroups.wdpa = L.geoJSON(DATA.wdpa, {
+    style: { color: "#34d399", weight: 2, dashArray: "5,3", fillColor: "#10b981", fillOpacity: 0.14 },
+    onEachFeature: (f, layer) => layer.bindTooltip(`<strong>Protected Reserve</strong><br/>${f.properties.name}`, { className: "zone-tip" })
+  });
+
+  vectorGroups.swot = L.geoJSON(DATA.swot_lakes, {
+    style: { color: "#38bdf8", weight: 2, fillColor: "#0ea5e9", fillOpacity: 0.34 },
+    onEachFeature: (f, layer) => layer.bindTooltip(`<strong>SWOT Lake (&ge;6.25 ha)</strong><br/>${f.properties.name} (${f.properties.area_ha} ha)`, { className: "swot-tip" })
+  });
+}
+
+function setSurfaceLayer(id) {
+  activeSurface = id;
+  ["dem", "lst", "s2_summer", "s2_winter", "s2_cloudy", "s1_radar", "worldcover"].forEach(k => {
+    if (map.hasLayer(overlays[k])) map.removeLayer(overlays[k]);
+  });
+
+  if (id === "compare_cloud_radar") {
+    overlays.s2_cloudy.addTo(map);
+    overlays.s1_radar.addTo(map);
+    overlays.s2_cloudy.setOpacity(rasterOpacity);
+    overlays.s1_radar.setOpacity((Number(document.getElementById("wipeSlider").value) / 100) * rasterOpacity);
+  } else if (id === "s2") {
+    overlays[`s2_${s2Mode}`].addTo(map);
+    overlays[`s2_${s2Mode}`].setOpacity(rasterOpacity);
+  } else if (id !== "esri_base" && overlays[id]) {
+    overlays[id].addTo(map);
+    overlays[id].setOpacity(rasterOpacity);
+  }
+  document.getElementById("wipeBar").classList.toggle("show", id === "compare_cloud_radar");
+  lastToggledId = (id === "compare_cloud_radar" ? "s1_radar" : id);
+  updateSurfaceControlsUI();
+  renderLayerLens();
+}
+
+function setS2Mode(mode, ev) {
+  if (ev) ev.stopPropagation();
+  s2Mode = mode;
+  setSurfaceLayer("s2");
+}
+
+function updateSurfaceControlsUI() {
+  document.querySelectorAll('input[name="surfaceLayer"]').forEach(r => {
+    r.checked = (r.value === activeSurface);
+  });
+  document.querySelectorAll(".s2-pill[data-mode]").forEach(b => {
+    b.classList.toggle("active", activeSurface === "s2" && b.dataset.mode === s2Mode);
+  });
+  const cmp = document.getElementById("btnCompareWipe");
+  if (cmp) cmp.classList.toggle("active", activeSurface === "compare_cloud_radar");
+}
+
+function toggleSparse(id, on) {
+  sparseState[id] = on;
+  lastToggledId = on ? id : null;
+  const lyr = overlays[id] || vectorGroups[id];
+  if (lyr) {
+    if (on && !map.hasLayer(lyr)) lyr.addTo(map);
+    if (!on && map.hasLayer(lyr)) map.removeLayer(lyr);
+  }
+  renderLayerLens();
+}
+
+function updateWipe(val) {
+  if (activeSurface !== "compare_cloud_radar") return;
+  const f = Number(val) / 100;
+  overlays.s2_cloudy.setOpacity(rasterOpacity);
+  overlays.s1_radar.setOpacity(f * rasterOpacity);
+}
+
+function updateOpacity(val) {
+  rasterOpacity = Number(val) / 100;
+  document.getElementById("opacityVal").textContent = val + "%";
+  Object.entries(overlays).forEach(([k, lyr]) => {
+    if (k !== "esri_base" && lyr.setOpacity) lyr.setOpacity(rasterOpacity);
+  });
+  if (activeSurface === "compare_cloud_radar") updateWipe(document.getElementById("wipeSlider").value);
+}
+
+function syncZoomUI() {
+  const z = map.getZoom();
+  const atMin = z <= minLockedZoom + 0.05;
+  document.getElementById("btnZoomOut").disabled = atMin;
+  document.getElementById("zoomReadout").textContent = `z${z.toFixed(2)} · ${atMin ? 'LOCKED MIN' : 'CONTINUOUS'}`;
+}
+
+function resetBounds() {
+  const b = DATA.meta.bbox;
+  map.fitBounds([[b.s, b.w], [b.n, b.e]], { padding: [0, 0], animate: false });
+}
+
+function jumpFocal(id) {
+  const s = DATA.focal_sites.find(x => x.id === id);
+  if (!s) return;
+  activeFocalId = id;
+  document.querySelectorAll(".focal-btn").forEach(el => el.classList.toggle("active", el.id === `fbtn-${id}`));
+  map.stop();
+  map.setView([s.lat, s.lon], 16.5, { animate: false });
+  inspectCoordinate(s.lat, s.lon, id);
+}
+
+function drawSensorGeometries(lat, lon) {
+  footprintGroup.clearLayers();
+  macroCellHighlight.clearLayers();
+  const hitCell = DATA.macro_grids.era5.find(c =>
+    lat >= c.bounds[0][0] && lat <= c.bounds[1][0] && lon >= c.bounds[0][1] && lon <= c.bounds[1][1]
+  );
+  if (hitCell) {
+    L.rectangle(hitCell.bounds, { color: "#22d3ee", weight: 1.8, dashArray: "6,4", fill: false, interactive: false }).addTo(macroCellHighlight);
+  }
+  const mPerDegLat = 111320, mPerDegLon = 111320 * Math.cos(lat * Math.PI / 180);
+  const drawSq = (halfM, style, label) => {
+    const dLat = halfM / mPerDegLat, dLon = halfM / mPerDegLon;
+    L.rectangle([[lat - dLat, lon - dLon], [lat + dLat, lon + dLon]], style).bindTooltip(label, { className: "zone-tip" }).addTo(footprintGroup);
+  };
+  drawSq(125, { color: "#e6edf3", weight: 1.4, dashArray: "5,4", fill: false }, "250 × 250 m (SWOT lake floor)");
+  drawSq(15, { color: "#f59e0b", weight: 1.8, fill: false }, "30 × 30 m (Landsat / DEM / JRC / Hansen)");
+  drawSq(5, { color: "#22d3ee", weight: 2.2, fillColor: "#22d3ee", fillOpacity: 0.18 }, "10 × 10 m (Sentinel-2 / AI maps)");
+  L.circleMarker([lat, lon], { radius: 3, color: "#fff", fillColor: "#22d3ee", fillOpacity: 1, weight: 1.5 }).addTo(footprintGroup);
+}
+
+function pointInRing(lon, lat, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi + 1e-15) + xi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+function matchFeatureCollection(lat, lon, fc) {
+  const hits = [];
+  for (const f of fc.features || []) {
+    const g = f.geometry;
+    if (!g) continue;
+    const polys = g.type === "Polygon" ? [g.coordinates] : (g.type === "MultiPolygon" ? g.coordinates : []);
+    for (const poly of polys) {
+      if (poly[0] && pointInRing(lon, lat, poly[0])) {
+        hits.push(f.properties);
+        break;
+      }
+    }
+  }
+  return hits;
+}
+
+function sampleAllAt(lat, lon) {
+  const g = DATA.inspect_grid;
+  const col = Math.min(g.nx - 1, Math.max(0, Math.floor((lon - g.w) / (g.e - g.w) * g.nx)));
+  const row = Math.min(g.ny - 1, Math.max(0, Math.floor((g.n - lat) / (g.n - g.s) * g.ny)));
+  const c = {};
+  for (const [k, mat] of Object.entries(g.bands)) c[k] = mat[row][col];
+  const gcol = Math.min(g.gbif_nx - 1, Math.max(0, Math.floor((lon - g.w) / (g.e - g.w) * g.gbif_nx)));
+  const grow = Math.min(g.gbif_ny - 1, Math.max(0, Math.floor((g.n - lat) / (g.n - g.s) * g.gbif_ny)));
+  c.gbif_cell = g.gbif_matrix[grow][gcol];
+
+  const hitEra = DATA.macro_grids.era5.find(x => lat >= x.bounds[0][0] && lat <= x.bounds[1][0] && lon >= x.bounds[0][1] && lon <= x.bounds[1][1]);
+  const hitGpm = DATA.macro_grids.gpm.find(x => lat >= x.bounds[0][0] && lat <= x.bounds[1][0] && lon >= x.bounds[0][1] && lon <= x.bounds[1][1]);
+  const hitChirps = (DATA.macro_grids.chirps || []).find(x => lat >= x.bounds[0][0] && lat <= x.bounds[1][0] && lon >= x.bounds[0][1] && lon <= x.bounds[1][1]);
+  const hitS5p = DATA.macro_grids.s5p.find(x => lat >= x.bounds[0][0] && lat <= x.bounds[1][0] && lon >= x.bounds[0][1] && lon <= x.bounds[1][1]);
+
+  const eraTemp = hitEra ? hitEra.temp_c : (c.era_t10 > -900 ? c.era_t10 / 10 : null);
+  const eraSoil = hitEra ? hitEra.soil_m3 : (c.era_sm >= 0 ? c.era_sm / 100 : null);
+  const gpmRain = hitGpm && hitGpm.rain_mm_2025 != null ? Math.round(hitGpm.rain_mm_2025) : (c.gpm >= 0 ? c.gpm : null);
+  const chirpsRain = hitChirps && hitChirps.rain_mm_2025 != null ? Math.round(hitChirps.rain_mm_2025) : null;
+  const s5pNo2 = hitS5p ? hitS5p.no2_umol : c.s5p;
+
+  let wc = c.wc, dw_cls = c.dw_cls, dw_tree_p = c.dw_tree_p;
+  let dem = c.dem > -90 ? c.dem : null;
+  let lst = c.lst > -90 ? c.lst : null;
+  let jrc = c.jrc, hansen_loss = c.hansen, hansen_tc = null;
+  let gedi = c.gedi >= 0 ? c.gedi : null;
+  let eth_h = c.eth_h >= 0 ? c.eth_h : null, eth_sd = c.eth_sd >= 0 ? c.eth_sd : null;
+  let s2_clr = c.s2_clr, ndvi = null, vv_db = null, vh_db = null;
+
+  let ctx3x3 = { isMixedEdge: false, wcCount: 1, demSpan: 0, nearbyLossYr: 0, hasNearbyGedi: false };
+  const dt = DATA.data_tiles;
+  if (dt && tileBuffers.every(Boolean)) {
+    const mx = R_EARTH * (lon * Math.PI / 180);
+    const my = R_EARTH * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2));
+    const px = Math.min(dt.width - 1, Math.max(0, Math.floor((mx - dt.xw) / (dt.xe - dt.xw) * dt.width)));
+    const py = Math.min(dt.height - 1, Math.max(0, Math.floor((dt.yn - my) / (dt.yn - dt.ys) * dt.height)));
+    const off = (py * dt.width + px) * 4;
+    const d1 = tileBuffers[0].data, d2 = tileBuffers[1].data, d3 = tileBuffers[2].data, d4 = tileBuffers[3].data, d5 = tileBuffers[4].data;
+
+    wc = d1[off];
+    dw_cls = d1[off + 1] > 0 ? d1[off + 1] - 1 : -1;
+    dw_tree_p = d1[off + 2];
+
+    const demOff = dt.dem_offset ?? 20.0;
+    const demStep = dt.dem_step ?? 0.5;
+    dem = d2[off] > 0 ? Number((demOff + (d2[off] - 1) * demStep).toFixed(1)) : null;
+    lst = d2[off + 1] > 0 ? Number((10.0 + (d2[off + 1] - 1) * 0.25).toFixed(1)) : null;
+    jrc = d2[off + 2];
+
+    hansen_loss = d3[off];
+    hansen_tc = d3[off + 1];
+    gedi = d3[off + 2] > 0 ? Number(((d3[off + 2] - 1) * 0.25).toFixed(1)) : null;
+
+    eth_h = d4[off] > 0 ? d4[off] - 1 : null;
+    eth_sd = d4[off + 1] > 0 ? d4[off + 1] - 1 : null;
+    s2_clr = d4[off + 2];
+
+    ndvi = d5[off] > 0 ? Number((-0.2 + (d5[off] - 1) / 200.0).toFixed(2)) : null;
+    vv_db = d5[off + 1] > 0 ? Number((-30.0 + (d5[off + 1] - 1) * 0.15).toFixed(1)) : null;
+    vh_db = d5[off + 2] > 0 ? Number((-35.0 + (d5[off + 2] - 1) * 0.15).toFixed(1)) : null;
+
+    // 3x3 (~60x60 m) spatial neighborhood context for boundary & micro-relief awareness
+    const wcSet = new Set(), dwSet = new Set();
+    let dMin = Infinity, dMax = -Infinity, maxLy = 0, nearGedi = false;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = Math.min(dt.height - 1, Math.max(0, py + dy));
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = Math.min(dt.width - 1, Math.max(0, px + dx));
+        const o = (yy * dt.width + xx) * 4;
+        if (d1[o] > 0) wcSet.add(d1[o]);
+        if (d1[o + 1] > 0) dwSet.add(d1[o + 1] - 1);
+        if (d2[o] > 0) {
+          const dv = demOff + (d2[o] - 1) * demStep;
+          if (dv < dMin) dMin = dv;
+          if (dv > dMax) dMax = dv;
+        }
+        if (d3[o] > maxLy) maxLy = d3[o];
+        if (d3[o + 2] > 0) nearGedi = true;
+      }
+    }
+    ctx3x3 = {
+      isMixedEdge: wcSet.size >= 2 || dwSet.size >= 2,
+      wcCount: wcSet.size,
+      demSpan: dMax >= dMin ? Number((dMax - dMin).toFixed(1)) : 0,
+      nearbyLossYr: maxLy,
+      hasNearbyGedi: nearGedi
+    };
+  }
+
+  const wdpaHits = [...new Set(matchFeatureCollection(lat, lon, DATA.wdpa).map(p => p.name))];
+  const swotHits = matchFeatureCollection(lat, lon, DATA.swot_lakes);
+
+  return {
+    eraTemp, eraSoil, gpmRain, chirpsRain, s5pNo2,
+    gbif_cell: c.gbif_cell, viirs10: c.viirs10,
+    wdpaNames: wdpaHits, swotHit: swotHits[0] || null,
+    wc, dw_cls, dw_tree_p, dem, lst, jrc, hansen_loss, hansen_tc,
+    gedi, eth_h, eth_sd, s2_clr, ndvi, vv_db, vh_db, ctx3x3
+  };
+}
+
+function formatHeightText(cell, focal) {
+  const hasEth = cell.eth_h !== null && cell.eth_sd !== null;
+  const hasMeta = focal && focal.meta_h_1m != null;
+  const ethStr = hasEth ? ((cell.eth_h === 0 && cell.eth_sd === 0) ? "0m" : `ETH ${cell.eth_h}±${cell.eth_sd}m`) : null;
+  if (ethStr && hasMeta) return `${ethStr} · Meta ${focal.meta_h_1m}m`;
+  if (ethStr) return focal ? ethStr : `${ethStr} · Meta: samples only`;
+  if (hasMeta) return `Meta ${focal.meta_h_1m}m (ETH: none)`;
+  return focal ? "None" : "None (Meta: samples only)";
+}
+
+function buildCompactSummary(cell, focal, wcLabel, dwLabel, hasConflict) {
+  const coverLine = hasConflict
+    ? `<b>${wcLabel}</b> (2021) vs <b>${dwLabel}</b> (2025) · Height: <b>${formatHeightText(cell, focal)}</b>`
+    : `<b>${wcLabel}</b> (2021 &amp; 2025 match) · Height: <b>${formatHeightText(cell, focal)}</b>`;
+
+  const nonClear = 100 - cell.s2_clr;
+  const blockCause = currentSiteId === "camau" ? "cloud/shadow" : "cloud/shadow/snow";
+  const gediStr = cell.gedi === null ? "GEDI missed" : `GEDI ${cell.gedi}m`;
+  const swotStr = cell.swotHit ? `SWOT: ${cell.swotHit.name} (${cell.swotHit.area_ha}ha)` : "below 6.25ha SWOT floor";
+  const blindLine = `${nonClear}% S2 blocked (${blockCause}) · ${gediStr} · ${swotStr}`;
+
+  const chirpsStr = DATA.limitations?.chirps_available
+    ? `CHIRPS: <b>${cell.chirpsRain != null ? cell.chirpsRain + ' mm/yr' : 'coastal sea'}</b>`
+    : "CHIRPS blank (&gt;50°N)";
+  const covLine = `GBIF: <b>${cell.gbif_cell.toLocaleString()}</b> obs (~2.5km) · ${chirpsStr}`;
+
+  return `
+    <div class="sum-line"><span class="sum-k">COVER</span>${coverLine}</div>
+    <div class="sum-line"><span class="sum-k">LIMITS</span>${blindLine}</div>
+    <div class="sum-line"><span class="sum-k">RECORDS</span>${covLine}</div>
+  `;
+}
+
+function classifySar(cell) {
+  if (cell.vv_db === null) return null;
+  if ((cell.vh_db !== null && cell.vh_db <= -27) || (cell.vv_db <= -19 && cell.vh_db !== null && cell.vh_db <= -24)) return "Water";
+  if (cell.vv_db >= -8) return "Built";
+  return (cell.vh_db !== null && cell.vh_db <= -22) ? "Flat/Bare" : "Veg";
+}
+
+function inspectCoordinate(lat, lon, focalId) {
+  currentPoint = { lat, lon };
+  drawSensorGeometries(lat, lon);
+  const focal = focalId ? DATA.focal_sites.find(s => s.id === focalId) : null;
+  const cell = sampleAllAt(lat, lon);
+  lastCell = cell;
+  lastFocal = focal;
+  lastEsriMeta = null;
+
+  let active = 0;
+  if (cell.eraTemp != null) active++;
+  if (cell.gpmRain != null && cell.gpmRain > 0) active++;
+  if (DATA.limitations?.chirps_available && cell.chirpsRain != null) active++;
+  if (cell.s5pNo2 > 0) active++;
+  if (cell.gbif_cell > 0) active++;
+  if (cell.viirs10 >= 0) active++;
+  if (cell.wdpaNames.length > 0) active++;
+  if (cell.dem !== null) active++;
+  if (cell.lst !== null) active++;
+  if (cell.jrc > 0) active++;
+  if (cell.hansen_loss > 0 || (cell.hansen_tc != null && cell.hansen_tc > 0)) active++;
+  if (cell.gedi !== null) active++;
+  if (cell.swotHit !== null) active++;
+  if (cell.s2_clr > 0) active++;
+  if (cell.vv_db !== null) active++;
+  if (cell.wc > 0) active++;
+  if (cell.eth_h !== null || (focal && focal.meta_h_1m != null)) active++;
+  active++; // Esri basemap imagery active
+  document.getElementById("activeCountBadge").textContent = `${active} / 18 ACTIVE`;
+
+  const wcLabel = WC_LABELS[cell.wc] || "N/A";
+  const dwLabel = DW_LABELS[cell.dw_cls] || "N/A";
+  const g1 = WC_GROUP[cell.wc], g2 = DW_GROUP[cell.dw_cls];
+  const hasConflict = Boolean(g1 && g2 && g1 !== g2);
+
+  const no2Val = Math.round(cell.s5pNo2);
+  const no2Txt = no2Val < 25 ? `Low rural (${no2Val})` : (no2Val <= 60 ? `Suburban/hwy (${no2Val})` : `Urban (${no2Val})`);
+  const nightTxt = (cell.viirs10 / 10) < 1.2 ? `Dark (${(cell.viirs10/10).toFixed(1)})` : `Lit (${(cell.viirs10/10).toFixed(1)})`;
+
+  const hansenTxt = cell.hansen_loss > 0
+    ? `2000: ${cell.hansen_tc ?? '?'}% · Loss 20${String(cell.hansen_loss).padStart(2,'0')}`
+    : (cell.hansen_tc ? `2000: ${cell.hansen_tc}% · None` : "0% forest / no loss");
+
+  const swotHidden = DATA.limitations?.swot_smaller_ponds_hidden ?? 0;
+  const swotRivers = DATA.limitations?.swot_river_reaches_in_box ?? 0;
+  const swotTxt = cell.swotHit
+    ? `${cell.swotHit.name} (${cell.swotHit.area_ha} ha)`
+    : `Below floor (${swotRivers} rivers · ${swotHidden} ponds hidden)`;
+
+  const wdpaTxt = cell.wdpaNames.length ? cell.wdpaNames.join(", ") : "Unprotected";
+
+  const sarTag = classifySar(cell);
+  const sarTxt = sarTag ? `${sarTag} (${cell.vv_db}/${cell.vh_db} dB)` : "n/a";
+
+  const chirpsActive = Boolean(DATA.limitations?.chirps_available);
+  const seasonLbl = DATA.season_labels || ["Sum", "Win"];
+  const lstTitle = currentSiteId === "camau" ? "Surface Heat" : "Summer Heat";
+  const swotCmr = DATA.limitations?.swot_cmr_hits_2025;
+  const swotTip = swotCmr ? `2025 SWOT granules: ${swotCmr.SWOT_L2_HR_LakeSP_D ?? 0} LakeSP · ${swotCmr.SWOT_L2_HR_RiverSP_D ?? 0} RiverSP` : "";
+  const s2Tip = DATA.scene_dates?.s2_cloudy_date ? `Cloudy pass: ${DATA.scene_dates.s2_cloudy_date} (${DATA.scene_dates.s2_cloudy_pct ?? '?'}% cloud)` : "";
+  const s1Tip = DATA.scene_dates?.s1_sameweek_dates?.length ? `Same-week S1 passes: ${DATA.scene_dates.s1_sameweek_dates.join(", ")}` : "";
+  const wcTip = `Dynamic World 2025 trees prob: ${cell.dw_tree_p}%`;
+
+  const rows = [
+    { id: "era5", ctrl: "check", plain: "Temp & Soil", tech: "ERA5-Land · 11.1km", val: cell.eraTemp != null ? `${cell.eraTemp.toFixed(1)}°C · ${Math.round(cell.eraSoil*100)}% soil` : "Sea / n/a", cls: cell.eraTemp != null ? "v-cyan" : "v-muted" },
+    { id: "gpm", ctrl: "check", plain: "Rainfall (2025)", tech: "NASA GPM · 11.1km", val: cell.gpmRain != null ? `${cell.gpmRain} mm/yr` : "n/a", cls: cell.gpmRain != null ? "v-cyan" : "v-muted" },
+    { id: "chirps", ctrl: chirpsActive ? "check" : "disabled", plain: "Tropical Rain", tech: "CHIRPS · 5.5km", val: chirpsActive ? (cell.chirpsRain != null ? `${cell.chirpsRain} mm/yr` : "Sea mask") : "Blank (>50°N)", cls: chirpsActive ? (cell.chirpsRain != null ? "v-cyan" : "v-muted") : "v-rose" },
+    { id: "s5p", ctrl: "check", plain: "NO₂ Air", tech: "Sentinel-5P · 5.5km", val: no2Txt, cls: "v-cyan" },
+    { id: "gbif", ctrl: "check", plain: "Wildlife (GBIF)", tech: "GBIF · ~2.5km box", val: `${cell.gbif_cell.toLocaleString()} obs`, cls: cell.gbif_cell === 0 ? "v-rose" : (cell.gbif_cell < 100 ? "v-amber" : "v-cyan") },
+    { id: "viirs", ctrl: "check", plain: "Night Lights", tech: "VIIRS · 500m", val: nightTxt, cls: "v-cyan" },
+    { id: "wdpa", ctrl: "check", plain: "Protected Area", tech: "WDPA · polygon", val: wdpaTxt, cls: cell.wdpaNames.length ? "v-cyan" : "v-muted" },
+    { id: "dem", ctrl: "radio", plain: "Elevation", tech: "Copernicus · 30m", val: cell.dem !== null ? `${cell.dem} m` : "n/a", cls: "v-cyan" },
+    { id: "lst", ctrl: "radio", plain: lstTitle, tech: "Landsat · 100→30m", val: cell.lst !== null ? `${cell.lst} °C` : "Cloud masked", cls: cell.lst !== null ? "v-cyan" : "v-rose" },
+    { id: "jrc", ctrl: "check", plain: "Water (38 yr)", tech: "JRC · 30m", val: `${cell.jrc}% occ.`, cls: cell.jrc > 0 ? "v-cyan" : "v-muted" },
+    { id: "hansen", ctrl: "check", plain: "Forest Loss", tech: "Hansen · 30m", val: hansenTxt, cls: cell.hansen_loss > 0 ? "v-amber" : (cell.hansen_tc > 0 ? "v-cyan" : "v-muted") },
+    { id: "gedi", ctrl: "check", plain: "3D Laser Height", tech: "NASA GEDI · 25m", val: cell.gedi !== null ? `top ${cell.gedi} m` : "No laser pass", cls: cell.gedi !== null ? "v-cyan" : "v-rose" },
+    { id: "swot", ctrl: "check", plain: "Lakes & Rivers", tech: "NASA SWOT · ≥6.25ha", val: swotTxt, cls: cell.swotHit ? "v-cyan" : "v-rose", tip: swotTip },
+    { id: "s2", ctrl: "radio", plain: "Sky & NDVI", tech: "Sentinel-2 · 10m", val: `${cell.s2_clr}% clear · NDVI ${cell.ndvi !== null ? cell.ndvi : 'n/a'}`, cls: cell.s2_clr < 35 ? "v-amber" : "v-cyan", s2Modes: true, tip: s2Tip },
+    { id: "s1_radar", ctrl: "radio", plain: "SAR Radar", tech: "Sentinel-1 · 10m", val: sarTxt, cls: "v-cyan", tip: s1Tip },
+    { id: "worldcover", ctrl: "radio", plain: "Land Cover (AI)", tech: "WC21 vs DW25 · 10m", val: `${wcLabel} / ${dwLabel}`, cls: hasConflict ? "v-amber" : "v-cyan", tip: wcTip },
+    { id: "canopy_ai", ctrl: "none", plain: "Tree Height (AI)", tech: "ETH 10m / Meta 1m", val: formatHeightText(cell, focal), cls: "v-amber" },
+    { id: "esri_base", ctrl: "radio", plain: "Basemap Photo", tech: "Esri · 0.15–0.6m", val: "Checking date...", cls: "v-muted", esriRow: true },
+  ];
+
+  const esriCellId = `esri-row-${Date.now()}`;
+  const esriBoxId = `esri-box-${Date.now()}`;
+
+  const renderCtrl = (r) => {
+    if (r.ctrl === "check") return `<input type="checkbox" ${sparseState[r.id] ? "checked" : ""} onchange="toggleSparse('${r.id}', this.checked)" />`;
+    if (r.ctrl === "radio") return `<input type="radio" name="surfaceLayer" value="${r.id}" ${activeSurface === r.id ? "checked" : ""} onchange="setSurfaceLayer('${r.id}')" />`;
+    if (r.ctrl === "disabled") return `<input type="checkbox" disabled />`;
+    return "";
+  };
+
+  document.getElementById("leftPinnedTop").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div class="coord-line">${lat.toFixed(5)}°N, ${lon.toFixed(5)}°E${focal ? ` · ${focal.name.split(" (")[0]}` : ""}</div>
+      <span class="badge b-green" style="display:${focal ? 'inline-block' : 'none'}">SAMPLE</span>
+    </div>
+    <div class="footprint-legend">
+      <span><i class="fp-dot" style="border:1.5px dashed #22d3ee"></i>11km</span>
+      <span><i class="fp-dot" style="border:1.5px dashed #e6edf3"></i>250m SWOT</span>
+      <span><i class="fp-dot" style="border:1.5px solid #f59e0b"></i>30m</span>
+      <span><i class="fp-dot" style="border:1.5px solid #22d3ee"></i>10m</span>
+    </div>
+    <div class="summary-box">${buildCompactSummary(cell, focal, wcLabel, dwLabel, hasConflict)}</div>
+  `;
+
+  document.getElementById("leftPanelScroll").innerHTML = `
+    <div class="card">
+      <div class="card-hdr"><span>18 Sensor Layers · Coarse → Sharp</span><span style="font-size:9px">● Surface / ☑ Overlay</span></div>
+      <table class="sensor-table">
+        <thead><tr><th></th><th>Layer (Resolution)</th><th>At Point</th></tr></thead>
+        <tbody>
+          ${rows.map(r => `
+            <tr${r.tip ? ` title="${escapeHtml(r.tip)}"` : ""}>
+              <td class="chk-col">${renderCtrl(r)}</td>
+              <td>
+                <div class="s-plain">${r.plain}</div>
+                <div class="s-tech">${r.tech}</div>
+                ${r.s2Modes ? `
+                  <div class="mode-row">
+                    <button class="s2-pill ${activeSurface==='s2' && s2Mode==='summer' ? 'active' : ''}" data-mode="summer" onclick="setS2Mode('summer', event)">${seasonLbl[0]}</button>
+                    <button class="s2-pill ${activeSurface==='s2' && s2Mode==='winter' ? 'active' : ''}" data-mode="winter" onclick="setS2Mode('winter', event)">${seasonLbl[1]}</button>
+                    <button class="s2-pill ${activeSurface==='s2' && s2Mode==='cloudy' ? 'active' : ''}" data-mode="cloudy" onclick="setS2Mode('cloudy', event)">Cloud</button>
+                    <button id="btnCompareWipe" class="s2-pill cmp ${activeSurface==='compare_cloud_radar' ? 'active' : ''}" title="Compare S2 Cloud vs S1 Radar" onclick="setSurfaceLayer('compare_cloud_radar')">Wipe</button>
+                  </div>
+                ` : ""}
+              </td>
+              <td class="s-val ${r.cls}" ${r.esriRow ? `id="${esriCellId}"` : ""}>${r.val}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+      <div class="esri-inline" id="${esriBoxId}">Checking basemap photo dates...</div>
+    </div>
+
+    ${focal ? renderFocalCard(focal) : ""}
+  `;
+
+  fetchEsriDates(lat, lon, esriCellId, esriBoxId, focal);
+  renderGroundPanel(lat, lon, cell, focal);
+}
+
+function renderFocalCard(f) {
+  const w = 320, h = 76, pad = { l: 16, r: 6, t: 6, b: 15 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const maxS2 = Math.max(...f.s2_total, 16), bw = pw / 12;
+  let bars = "";
+  f.months.forEach((m, idx) => {
+    const x = pad.l + idx * bw;
+    const hTot = (f.s2_total[idx] / maxS2) * ph;
+    const hClr = (f.s2_clear[idx] / maxS2) * ph;
+    const hS1 = (f.s1_passes[idx] / maxS2) * ph;
+    bars += `<rect x="${(x+2).toFixed(1)}" y="${(pad.t+ph-hTot).toFixed(1)}" width="${(bw*0.38).toFixed(1)}" height="${hTot.toFixed(1)}" fill="#263344"/>`;
+    bars += `<rect x="${(x+2).toFixed(1)}" y="${(pad.t+ph-hClr).toFixed(1)}" width="${(bw*0.38).toFixed(1)}" height="${hClr.toFixed(1)}" fill="#22d3ee"/>`;
+    bars += `<rect x="${(x+2+bw*0.42).toFixed(1)}" y="${(pad.t+ph-hS1).toFixed(1)}" width="${(bw*0.34).toFixed(1)}" height="${hS1.toFixed(1)}" fill="#f59e0b" opacity="0.85"/>`;
+    bars += `<text x="${(x+bw/2).toFixed(1)}" y="${h-3}" fill="#8b9bb0" font-size="8" text-anchor="middle">${m[0]}</text>`;
+  });
+  const totS2 = f.s2_total.reduce((a,b)=>a+b,0), clrS2 = f.s2_clear.reduce((a,b)=>a+b,0), totS1 = f.s1_passes.reduce((a,b)=>a+b,0);
+  const snowS2 = (f.s2_snow || []).reduce((a,b)=>a+b,0);
+  const winVals = (f.s2_ndvi || []).slice(0, 3).filter(v => v !== null);
+  const wetVals = (f.s2_ndvi || []).slice(5, 10).filter(v => v !== null);
+  const winNdvi = winVals.length ? (winVals.reduce((a,b)=>a+b,0)/winVals.length).toFixed(2) : "n/a";
+  const wetNdvi = wetVals.length ? (wetVals.reduce((a,b)=>a+b,0)/wetVals.length).toFixed(2) : "n/a";
+  const ndviLine = currentSiteId === "camau"
+    ? `NDVI Dry ${f.s2_summer_ndvi ?? 'n/a'} / Wet ${wetNdvi}`
+    : `NDVI Win ${winNdvi} / Sum ${f.s2_summer_ndvi ?? 'n/a'}`;
+  const dwChips = Object.entries(f.dw_probs || {})
+    .filter(([,v]) => v >= 0.04)
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([k,v]) => `<span class="badge b-cyan" style="margin:2px 3px 0 0">${k.replace(/_/g,' ')}: ${Math.round(v*100)}%</span>`)
+    .join("");
+  const spList = f.gbif_top_species.length
+    ? f.gbif_top_species.map(s => `<span class="badge b-green" style="margin:2px 3px 0 0">${s.species} (${s.n})</span>`).join("")
+    : `<span style="color:var(--rose)">0 species inside 1 km</span>`;
+
+  const snowNote = snowS2 > 0 ? ` (${snowS2} snow)` : "";
+  return `
+    <div class="card">
+      <div class="card-hdr"><span>2025 Cadence (Unique Dates)</span><span class="badge b-cyan" style="white-space:nowrap">${clrS2}/${totS2} S2 · ${totS1} S1</span></div>
+      <div style="font-size:9.5px;color:var(--muted);margin-bottom:4px">Gray=S2 dates${snowNote} · Cyan=Clear · Amber=S1 · ${ndviLine}</div>
+      <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;background:#0b0f14;border:1px solid var(--border);border-radius:4px">${bars}</svg>
+      <div style="margin-top:6px;font-size:10px;color:var(--muted)">Dynamic World 2025 class mix:</div>
+      <div style="margin-top:2px">${dwChips}</div>
+      <div style="margin-top:6px;font-size:10px;color:var(--muted)">GBIF species within 1 km (n=${f.gbif_1km_count.toLocaleString()}):</div>
+      <div style="margin-top:2px">${spList}</div>
+    </div>
+  `;
+}
+
+async function fetchEsriDates(lat, lon, cellId, boxId, focal) {
+  const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const renderRows = (rows) => {
+    const cel = document.getElementById(cellId), box = document.getElementById(boxId);
+    if (!box) return;
+    if (!rows || !rows.length) {
+      if (cel) cel.textContent = "n/a";
+      box.textContent = "No dated basemap tiles returned.";
+      return;
+    }
+    const seen = new Set();
+    const deduped = rows.filter(r => {
+      const tag = (r.layer.match(/(\d+(?:\.\d+)?(?:cm|m)|Low Resolution)/i) || [r.layer])[0].toLowerCase();
+      const k = `${tag}|${r.date}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    const valid = deduped.filter(r => r.date && r.date !== "Null");
+    const r30 = valid.find(r => r.layer.includes("30cm") || r.layer.includes("60cm"));
+    const r15 = valid.find(r => r.layer.includes("15cm"));
+    const hasInv = r30 && r15 && new Date(r15.date) < new Date(r30.date);
+    const yr30 = r30 ? new Date(r30.date).getFullYear() : "";
+    const yr15 = r15 ? new Date(r15.date).getFullYear() : "";
+    const latestValid = valid[0];
+    const latestYr = latestValid ? new Date(latestValid.date).getFullYear() : null;
+    const staleAge = (!hasInv && latestYr && !Number.isNaN(latestYr) && (2026 - latestYr) >= 6) ? (2026 - latestYr) : 0;
+    if (cel) {
+      if (hasInv) cel.textContent = `${yr30} (mid) → ${yr15} (close)`;
+      else if (staleAge) cel.textContent = `${latestValid.date} (${staleAge}y old)`;
+      else cel.textContent = latestValid?.date || "Mosaic";
+      cel.className = `s-val ${(hasInv || staleAge) ? 'v-amber' : 'v-cyan'}`;
+    }
+    let warnHtml = "";
+    if (hasInv) {
+      warnHtml = `<div class="inv-note">Zooming in swaps ${yr30} satellite (30 cm/px, ${r30.date}) for older ${yr15} aerial (15 cm/px, ${r15.date}).</div>`;
+    } else if (staleAge) {
+      warnHtml = `<div class="inv-note">Stale basemap: high-res photo here was taken ${latestValid.date} (${staleAge} years before 2026).</div>`;
+    }
+    lastEsriMeta = {
+      date: latestValid?.date || null,
+      hasInv,
+      yr30,
+      yr15,
+      staleAge
+    };
+    renderLayerLens();
+    box.innerHTML = `<div style="font-size:9.5px;color:var(--text);font-weight:600;margin-bottom:2px">Basemap Sources by Zoom Resolution</div>` + deduped.slice(0, 4).map(r =>
+      `<div class="esri-row"><span>${r.layer.replace(" Imagery","").replace(" Metadata","")} (${r.source || "Base"})</span><span style="font-family:var(--mono);color:var(--text)">${r.date === "Null" ? "Undated" : r.date}</span></div>`
+    ).join("") + warnHtml;
+  };
+
+  if (esriCache[key]) { renderRows(esriCache[key]); return; }
+  if (esriAbort) esriAbort.abort();
+  esriAbort = new AbortController();
+  const b = DATA.meta.bbox;
+  const u = `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/identify?geometry=${lon},${lat}&geometryType=esriGeometryPoint&sr=4326&layers=all&tolerance=1&mapExtent=${b.w},${b.s},${b.e},${b.n}&imageDisplay=500,500,96&returnGeometry=false&f=json`;
+  try {
+    const r = await fetch(u, { signal: esriAbort.signal });
+    const d = await r.json();
+    const out = [];
+    for (const item of (d.results || [])) {
+      const ln = item.layerName || "";
+      if (["15cm","30cm","60cm","1.2m","2.5m","Low Resolution"].some(k => ln.includes(k))) {
+        const a = item.attributes || {};
+        out.push({ layer: ln, source: a.NICE_DESC || a.SOURCE || "", date: a.SRC_DATE2 || a.SRC_DATE || "Null" });
+      }
+    }
+    esriCache[key] = out;
+    renderRows(out);
+  } catch {
+    if (focal && focal.esri_layers) renderRows(focal.esri_layers);
+    else {
+      const box = document.getElementById(boxId);
+      if (box) box.textContent = "Live Esri lookup timed out.";
+    }
+  }
+}
+
+// ---------- RIGHT PANEL: PUBLIC OBSERVATIONS ----------
+function notesKey() {
+  return currentSiteId === "brandenburg" ? "brandenburg_ground_notes_v3" : `observatory_ground_notes_v3_${currentSiteId}`;
+}
+function loadUserNotes() {
+  try { return JSON.parse(localStorage.getItem(notesKey()) || "[]"); }
+  catch { return []; }
+}
+function saveUserNotes(arr) {
+  localStorage.setItem(notesKey(), JSON.stringify(arr));
+}
+function tierBadgeClass(t) {
+  if (t.includes("Dispute") || t.includes("Sensor")) return "b-cyan";
+  if (t.includes("Wildlife") || t.includes("Field")) return "b-green";
+  if (t.includes("Memory") || t.includes("Situated")) return "b-amber";
+  return "b-violet";
+}
+function renderNotePins() {
+  if (!notePinsGroup) return;
+  notePinsGroup.clearLayers();
+  loadUserNotes().forEach(n => {
+    const m = L.circleMarker([n.lat, n.lon], {
+      radius: 5, color: "#f59e0b", weight: 2, fillColor: "#78350f", fillOpacity: 0.95
+    }).addTo(notePinsGroup);
+    m.bindTooltip(`<strong>${escapeHtml(n.tier)}</strong> (${escapeHtml(n.targetSensor || 'Whole location')})<br/>${escapeHtml(n.text.slice(0, 90))}`, { className: "zone-tip" });
+  });
+}
+
+function getActiveLayerIds() {
+  const chirpsAvail = Boolean(DATA?.limitations?.chirps_available);
+  const ids = Object.entries(sparseState)
+    .filter(([k, on]) => on && (k !== "chirps" || chirpsAvail))
+    .map(([k]) => k);
+  if (activeSurface === "compare_cloud_radar") {
+    ids.push("s2", "s1_radar");
+  } else if (activeSurface) {
+    ids.push(activeSurface);
+  }
+  return ids;
+}
+
+// Tier 1: Earth-observation standards threshold lookup per single layer
+function translateSingleLayer(id, cell, meta) {
+  const wcLabel = WC_LABELS[cell.wc] || "unknown";
+  const dwLabel = DW_LABELS[cell.dw_cls] || "unknown";
+  const sarTag = classifySar(cell);
+  const lossYr = cell.hansen_loss > 0 ? (2000 + cell.hansen_loss) : null;
+  const ctx = cell.ctx3x3 || {};
+  const edgeTag = ctx.isMixedEdge ? " (edge boundary in 60 m window)" : "";
+
+  switch (id) {
+    case "era5": {
+      if (cell.eraTemp == null) return { label: "Weather", text: "Outside land mask (coastal water cell)." };
+      const tBand = cell.eraTemp < 5 ? "Cold temperate" : (cell.eraTemp < 15 ? "Cool temperate" : (cell.eraTemp < 24 ? "Warm climate" : "Hot tropical"));
+      const mBand = cell.eraSoil < 0.15 ? "dry topsoil" : (cell.eraSoil < 0.32 ? "moderate soil moisture" : "wet soil");
+      return { label: "Weather", text: `${tBand} (${cell.eraTemp.toFixed(1)}°C) with ${mBand} (${Math.round(cell.eraSoil * 100)}%).` };
+    }
+    case "gpm":
+    case "chirps": {
+      const val = id === "chirps" ? cell.chirpsRain : cell.gpmRain;
+      const lbl = id === "chirps" ? "Rain 5.5km" : "Rain 11km";
+      if (val == null) return { label: lbl, text: "Outside land rainfall mask." };
+      const band = val < 500 ? "Dry climate" : (val < 1000 ? "Moderate rain" : (val < 1600 ? "Humid rainfall" : "Heavy monsoon rain"));
+      return { label: lbl, text: `${band} (${val} mm/yr).` };
+    }
+    case "s5p": {
+      const no2 = Math.round(cell.s5pNo2 || 0);
+      const band = no2 < 25 ? "Clean rural/coastal air" : (no2 <= 60 ? "Suburban or highway NO2" : (no2 <= 120 ? "Urban pollution" : "Heavy industrial plume"));
+      return { label: "Air NO2", text: `${band} (${no2} umol/m2).` };
+    }
+    case "gbif": {
+      const n = cell.gbif_cell || 0;
+      const band = n === 0 ? "Zero public wildlife records" : (n <= 50 ? "Sparse records" : (n <= 500 ? "Moderate survey coverage" : "Heavily surveyed hotspot"));
+      return { label: "Wildlife", text: `${band} (${n.toLocaleString()} obs in ~2.5 km).` };
+    }
+    case "viirs": {
+      const v = (cell.viirs10 || 0) / 10;
+      const band = v < 0.5 ? "Dark natural night sky" : (v < 2.0 ? "Faint rural light" : (v <= 10.0 ? "Lit town zone" : "Bright urban core"));
+      return { label: "Night Light", text: `${band} (${v.toFixed(1)} radiance).` };
+    }
+    case "wdpa":
+      return { label: "Reserve", text: cell.wdpaNames.length ? `Protected zone (${cell.wdpaNames[0]}).` : "Outside listed protected reserves." };
+    case "dem": {
+      if (cell.dem === null) return { label: "Elevation", text: "No elevation value here." };
+      if (meta.isOpenWater) return { label: "Elevation", text: "0 m water surface level." };
+      if (meta.isForested && meta.isTropical && cell.dem >= 8) {
+        return { label: "Elevation", text: `~${cell.dem} m canopy-top surface above sea level.` };
+      }
+      const relief = ctx.demSpan >= 5 ? ` (${ctx.demSpan} m jump within 60 m)` : "";
+      return { label: "Elevation", text: `${cell.dem} m surface height${relief}.` };
+    }
+    case "lst": {
+      if (cell.lst === null) return { label: "Surface Heat", text: "Cloud-masked on Landsat thermal passes." };
+      const band = cell.lst < 15 ? "Cool surface" : (cell.lst < 25 ? "Mild daytime ground" : (cell.lst <= 32 ? "Warm sun-heated ground" : "Hot exposed ground"));
+      const delta = cell.eraTemp != null ? ` (${(cell.lst - cell.eraTemp) >= 0 ? "+" : ""}${(cell.lst - cell.eraTemp).toFixed(1)}°C vs air)` : "";
+      return { label: "Surface Heat", text: `${band} (${cell.lst}°C${delta}).` };
+    }
+    case "jrc": {
+      const p = cell.jrc || 0;
+      const band = p === 0 ? "Dry land for 38 yr" : (p < 25 ? "Rarely flooded" : (p < 50 ? "Seasonal or tidal water" : (p < 90 ? "Mostly inundated" : "Permanent open water")));
+      return { label: "Water History", text: `${band} (${p}% occ.).` };
+    }
+    case "hansen": {
+      const tc = cell.hansen_tc ?? 0;
+      if (lossYr && tc === 0) return { label: "Tree Loss", text: `Post-2000 regrowth then canopy loss in ${lossYr}.` };
+      if (lossYr) return { label: "Tree Loss", text: `Canopy cleared in ${lossYr} (was ${tc}% in 2000).` };
+      if (tc >= 50) return { label: "Tree Loss", text: `Dense 2000 forest (${tc}%), no loss through 2025.` };
+      if (tc > 0) return { label: "Tree Loss", text: `Light 2000 tree cover (${tc}%), no recorded loss.` };
+      const near = ctx.nearbyLossYr > 0 ? ` (loss 20${String(ctx.nearbyLossYr).padStart(2, "0")} within 60 m)` : "";
+      return { label: "Tree Loss", text: `Non-forest baseline (0% in 2000)${near}.` };
+    }
+    case "gedi": {
+      if (cell.gedi !== null) {
+        const band = cell.gedi < 5 ? "Low shrubs/regen" : (cell.gedi <= 15 ? "Mid-height trees" : "Tall canopy");
+        return { label: "3D Laser", text: `${band} measured at ${cell.gedi} m.` };
+      }
+      return { label: "3D Laser", text: ctx.hasNearbyGedi ? "Missed exact pixel (laser shot within 60 m)." : "No ISS laser footprint nearby." };
+    }
+    case "swot":
+      return { label: "Lakes/Rivers", text: cell.swotHit ? `Mapped ${cell.swotHit.area_ha} ha lake (${cell.swotHit.name}).` : `Invisible to SWOT (below 6.25 ha / 50 m cutoff).` };
+    case "s2": {
+      const clr = cell.s2_clr || 0;
+      const sky = clr < 25 ? "Heavy cloud block" : (clr < 50 ? "Frequent cloud cover" : "Mostly clear sky");
+      const nd = cell.ndvi;
+      const veg = nd === null ? "no optical NDVI" : (nd < 0 ? "open water" : (nd < 0.2 ? "bare soil or built" : (nd < 0.5 ? "sparse/mixed veg" : (nd <= 0.7 ? "healthy greenery" : "dense foliage"))));
+      return { label: "Sky & Green", text: `${sky} (${clr}% clear) over ${veg}${edgeTag}.` };
+    }
+    case "s1_radar": {
+      const desc = {
+        "Water": "Mirror-smooth open water",
+        "Built": "Sharp corners or buildings",
+        "Flat/Bare": "Flat sand or exposed mudflat",
+        "Veg": "Rough canopy scattering"
+      }[sarTag] || "Unclassified backscatter";
+      return { label: "Radar", text: `${desc} (${cell.vv_db}/${cell.vh_db} dB)${edgeTag}.` };
+    }
+    case "worldcover":
+      return {
+        label: "AI Land Map",
+        text: meta.hasConflict
+          ? `Models conflict: ${wcLabel} (2021) vs ${dwLabel} (2025, ${cell.dw_tree_p}% trees)${edgeTag}.`
+          : `Models agree on ${wcLabel} (${cell.dw_tree_p}% trees)${edgeTag}.`
+      };
+    case "esri_base": {
+      const m = lastEsriMeta;
+      if (m?.hasInv) return { label: "Basemap", text: `Zooming closer swaps ${m.yr30} satellite for ${m.yr15} aerial.` };
+      if (m?.staleAge) return { label: "Basemap", text: `Archive photo dated ${m.date} (${m.staleAge} years old).` };
+      return { label: "Basemap", text: `High-res mosaic (${m?.date || "loading date"}).` };
+    }
+    default:
+      return { label: id, text: "" };
+  }
+}
+
+// Tier 2 bank loaded externally from data/blind_spot_bank.js (window.BLIND_SPOT_BANK)
+
+function prefillQuestion(targetVal, tierVal) {
+  const sel = document.getElementById("noteTarget");
+  if (sel && targetVal) sel.value = targetVal;
+  const tSel = document.getElementById("noteTier");
+  if (tSel && tierVal) tSel.value = tierVal;
+  const txt = document.getElementById("noteText");
+  if (txt) { txt.focus(); }
+}
+
+function renderLayerLens() {
+  const host = document.getElementById("layerLensCard");
+  if (!host || !lastCell || !DATA) return;
+
+  // Order sharp / high-signal layers first so Tier 1 visible top 3 are most informative
+  const order = ["esri_base","worldcover","hansen","jrc","swot","gedi","s2","s1_radar","dem","lst","wdpa","gbif","chirps","gpm","era5","s5p","viirs"];
+  const rawIds = getActiveLayerIds();
+  const rawSet = new Set(rawIds);
+  const ids = order.filter(id => rawSet.has(id));
+  const has = new Set(ids);
+  const cell = lastCell;
+  const ctx = cell.ctx3x3 || {};
+  const names = {
+    era5: "Weather", gpm: "Rain 11km", chirps: "Rain 5.5km", s5p: "Air NO2", gbif: "Wildlife",
+    viirs: "Night Light", wdpa: "Reserve", dem: "Elevation", lst: "Surface Heat", jrc: "Water History",
+    hansen: "Tree Loss", gedi: "3D Laser", swot: "Lakes/Rivers", s2: "Sky & Green",
+    s1_radar: "Radar", worldcover: "AI Land Map", esri_base: "Basemap Photo"
+  };
+
+  if (!ids.length) {
+    host.innerHTML = `
+      <div class="lens-card">
+        <div class="card-hdr"><span>Active Layer Lens</span><span class="badge b-amber">0 ACTIVE</span></div>
+        <div class="lens-line" style="color:var(--muted)">Select a surface radio or check any overlay on the left to inspect readings and blind spots.</div>
+      </div>
+    `;
+    return;
+  }
+
+  const pills = ids.map(id => `<span class="lens-pill">${names[id] || id}</span>`).join("");
+  const wcLabel = WC_LABELS[cell.wc] || "unknown";
+  const dwLabel = DW_LABELS[cell.dw_cls] || "unknown";
+  const g1 = WC_GROUP[cell.wc], g2 = DW_GROUP[cell.dw_cls];
+  const hasConflict = Boolean(g1 && g2 && g1 !== g2);
+  const sarTag = classifySar(cell);
+  const isOpenWater = (cell.wc === 80) || (cell.jrc >= 80 && cell.dw_cls === 0);
+  const isBuilt = (cell.wc === 50) || (cell.dw_cls === 6);
+  const isForested = (cell.wc === 10 || cell.wc === 95 || cell.dw_cls === 1 || (cell.eth_h !== null && cell.eth_h >= 5));
+  const isTropical = (currentSiteId === "camau");
+  const localFeatures = isOpenWater ? "currents, boats, and sandbars" : (isTropical ? "shrimp ponds, dikes, and tidal creeks" : "plots, paths, and narrow streams");
+  const blockCause = isTropical ? "cloud/shadow" : "cloud/shadow/snow";
+  const swotHidden = DATA.limitations?.swot_smaller_ponds_hidden ?? 0;
+  const lossYearFull = cell.hansen_loss > 0 ? (2000 + cell.hansen_loss) : null;
+  const parsedBmYr = lastEsriMeta?.date ? new Date(lastEsriMeta.date).getFullYear() : null;
+  const basemapYr = lastEsriMeta?.hasInv ? lastEsriMeta.yr15 : (parsedBmYr && !Number.isNaN(parsedBmYr) ? parsedBmYr : null);
+
+  const meta = { isOpenWater, isBuilt, isForested, isTropical, hasConflict };
+
+  // --- TIER 1: PER-LAYER STANDARDS-BASED READINGS ---
+  const readings = ids.map(id => translateSingleLayer(id, cell, meta)).filter(r => r.text);
+  const visReadings = readings.length <= 4 ? readings : readings.slice(0, 3);
+  const hiddenReadings = readings.length > 4 ? readings.slice(3) : [];
+  const tier1Html = visReadings.map(r => `<div class="lens-item"><span class="lens-k">${escapeHtml(r.label)}</span>${escapeHtml(r.text)}</div>`).join("")
+    + (hiddenReadings.length ? `<details class="lens-more"><summary>+${hiddenReadings.length} more layer readings</summary>${hiddenReadings.map(r => `<div class="lens-item"><span class="lens-k">${escapeHtml(r.label)}</span>${escapeHtml(r.text)}</div>`).join("")}</details>` : "");
+
+  // --- TIER 2: EXTERNAL 142-ENTRY SCIENTIFIC BANK (32 SCENARIOS + 93 BIOME SIGNATURES + 17 SOLO) ---
+  const rainGap = (has.has("gpm") && has.has("chirps") && cell.gpmRain != null && cell.chirpsRain != null) ? Math.abs(cell.chirpsRain - cell.gpmRain) : 0;
+  const hasPhotoPredatesLoss = Boolean(has.has("esri_base") && has.has("hansen") && lossYearFull && basemapYr && basemapYr < lossYearFull);
+  const hasBareVsForest = Boolean(has.has("worldcover") && cell.wc === 60 && (isForested || (cell.hansen_tc ?? 0) >= 50 || (isTropical && cell.dem !== null && cell.dem >= 10)));
+  const hasNewWaterVsJrc0 = Boolean(has.has("worldcover") && has.has("jrc") && cell.dw_cls === 0 && cell.jrc === 0);
+  const hasReserveTension = Boolean(has.has("wdpa") && cell.wdpaNames.length && ((has.has("hansen") && lossYearFull) || (has.has("worldcover") && hasConflict)));
+
+  const flags = [];
+  const cReasons = [];
+  if (hasPhotoPredatesLoss) cReasons.push(`${basemapYr} basemap predates ${lossYearFull} canopy loss`);
+  else if (hasBareVsForest) cReasons.push("2021 bare-ground label vs standing forest height");
+  else if (hasNewWaterVsJrc0) cReasons.push("2025 open water vs 0% 38-yr archive");
+  else if (hasConflict) cReasons.push(`2021 ${wcLabel.toLowerCase()} vs 2025 ${dwLabel.toLowerCase()}`);
+  if (has.has("s1_radar") && sarTag === "Flat/Bare") cReasons.push("flat dry ground mimics radar water bounce");
+  if (rainGap >= 120) cReasons.push(`${rainGap} mm/yr gap between rain grids`);
+  if (ctx.isMixedEdge && (has.has("worldcover") || has.has("s2") || has.has("jrc") || has.has("s1_radar"))) {
+    cReasons.push("60 m mixed boundary pixel");
+  }
+  if (cReasons.length || hasReserveTension) flags.push("C");
+
+  const gReasons = [];
+  if (has.has("s2") && cell.s2_clr < 50) gReasons.push(`${100 - cell.s2_clr}% ${blockCause} blocking`);
+  if (has.has("gedi") && cell.gedi === null) gReasons.push("missing GEDI laser tracks");
+  if (has.has("swot") && !cell.swotHit) gReasons.push(`SWOT hiding ${swotHidden} ponds <6.25 ha & narrow creeks`);
+  if (has.has("jrc") && !isOpenWater && isForested) gReasons.push("water concealed under tree canopy");
+  if (gReasons.length) flags.push("G");
+
+  const resList = [];
+  if (has.has("viirs")) resList.push(0.5);
+  if (has.has("chirps") || has.has("s5p")) resList.push(5.5);
+  if (has.has("era5") || has.has("gpm")) resList.push(11.1);
+  let span = "11.1 km";
+  if (resList.length) {
+    const lo = Math.min(...resList), hi = Math.max(...resList);
+    span = lo === hi ? (lo < 1 ? `${lo * 1000} m` : `${lo} km`) : `${lo < 1 ? (lo * 1000) + " m" : lo + " km"} to ${hi} km`;
+    flags.push("S");
+  }
+
+  const tReasons = [];
+  if (has.has("esri_base")) {
+    if (lastEsriMeta?.hasInv) tReasons.push(`zooming closer loads an older ${lastEsriMeta.yr15} aerial photo`);
+    else if (lastEsriMeta?.staleAge) tReasons.push(`the basemap photo is ${lastEsriMeta.staleAge} years old (${lastEsriMeta.date})`);
+    else tReasons.push("the basemap captures one frozen archive frame, hiding tides and seasons");
+  }
+  if (has.has("gbif")) {
+    tReasons.push(cell.gbif_cell === 0 ? "zero wildlife logs mark an unvisited gap rather than empty nature" : "volunteer wildlife logs trace walkable paths rather than real density");
+  }
+  if (tReasons.length) flags.push("T");
+  if (isOpenWater || (has.has("swot") && cell.swotHit)) flags.push("W");
+
+  const sig = flags.sort().join("+");
+  const biome = (isOpenWater || cell.wc === 90 || cell.dw_cls === 0 || cell.dw_cls === 3 || cell.jrc >= 25)
+    ? "water_edge"
+    : (isForested ? "forest" : "open_land");
+  const tCombined = tReasons.join(" while ") || "archive lag";
+  const bankCtx = {
+    has: (k) => has.has(k),
+    wc: cell.wc,
+    dw_cls: cell.dw_cls,
+    dem: cell.dem,
+    tc00: cell.hansen_tc ?? 0,
+    lossYr: lossYearFull,
+    nearbyLossYr: ctx.nearbyLossYr || 0,
+    jrc: cell.jrc || 0,
+    swotHit: cell.swotHit,
+    s2_clr: cell.s2_clr || 0,
+    ndvi: cell.ndvi,
+    wdpaNames: cell.wdpaNames,
+    gbif_cell: cell.gbif_cell || 0,
+    staleAge: lastEsriMeta?.staleAge || 0,
+    hasInv: Boolean(lastEsriMeta?.hasInv),
+    basemapYr,
+    hasConflict,
+    lst: cell.lst,
+    eraTemp: cell.eraTemp,
+    rainGap,
+    gedi: cell.gedi,
+    sarTag,
+    isOpenWater,
+    isForested,
+    no2: Math.round(cell.s5pNo2 || 0),
+    viirs10: cell.viirs10 || 0,
+    demSpan: ctx.demSpan || 0,
+    isTropical,
+    isMixedEdge: Boolean(ctx.isMixedEdge),
+    hasNearbyGedi: Boolean(ctx.hasNearbyGedi),
+    activeCount: ids.length,
+    lastToggled: lastToggledId
+  };
+  const bankVars = {
+    isTropical,
+    ethH: cell.eth_h,
+    waterCycle: isTropical ? "tidal" : "seasonal",
+    waterDynamics: isTropical ? "daily sluice openings and tides" : "seasonal lake level shifts",
+    waterChem: isTropical ? "salinity" : "water chemistry",
+    soilWaterNoun: isTropical ? "salinity" : "moisture",
+    smallWaters: isTropical ? "tidal creeks, small aquaculture ponds, and canals" : "marsh ditches, small ponds, and streams",
+    cDetail: cReasons[0] || "divergent sensor readings",
+    gDetail: gReasons.slice(0, 2).join(" and ") || "orbital gaps",
+    span,
+    localFeatures,
+    tDetail: tCombined,
+    tCap: tCombined.charAt(0).toUpperCase() + tCombined.slice(1),
+    lossYr: lossYearFull ?? "recent",
+    basemapYr: basemapYr ?? "archive",
+    basemapDate: lastEsriMeta?.date || "undated",
+    staleAge: lastEsriMeta?.staleAge || 0,
+    yr30: lastEsriMeta?.yr30 || "",
+    yr15: lastEsriMeta?.yr15 || "",
+    dem: cell.dem,
+    tc00: cell.hansen_tc ?? 0,
+    jrc: cell.jrc || 0,
+    cloudPct: 100 - (cell.s2_clr || 0),
+    s2_clr: cell.s2_clr || 0,
+    ndvi: cell.ndvi ?? "n/a",
+    wdpaName: cell.wdpaNames[0] || "the reserve",
+    wcLabel,
+    dwLabel,
+    lst: cell.lst,
+    eraTemp: cell.eraTemp != null ? cell.eraTemp.toFixed(1) : "n/a",
+    lstDiff: (cell.lst != null && cell.eraTemp != null) ? `${(cell.lst - cell.eraTemp) >= 0 ? "+" : ""}${(cell.lst - cell.eraTemp).toFixed(1)}` : "n/a",
+    lstAbsDiff: (cell.lst != null && cell.eraTemp != null) ? Math.abs(cell.lst - cell.eraTemp).toFixed(1) : "n/a",
+    rainGap,
+    chirpsRain: cell.chirpsRain ?? "n/a",
+    gpmRain: cell.gpmRain ?? "n/a",
+    gedi: cell.gedi ?? "n/a",
+    sarTag: sarTag || "surface",
+    vv: cell.vv_db ?? "n/a",
+    vh: cell.vh_db ?? "n/a",
+    no2: Math.round(cell.s5pNo2 || 0),
+    viirs: ((cell.viirs10 || 0) / 10).toFixed(1),
+    gbifCount: (cell.gbif_cell || 0).toLocaleString(),
+    swotName: cell.swotHit?.name || "this lake",
+    swotHa: cell.swotHit?.area_ha || 0,
+    swotHidden,
+    demSpan: ctx.demSpan || 0,
+    isForested,
+    activeCount: ids.length,
+    lastToggled: lastToggledId
+  };
+
+  const bank = window.BLIND_SPOT_BANK;
+  let synthText = "";
+  let matchedTag = sig ? `[${sig}]` : biome;
+  let ask = { q: "What does someone standing here see that these layers miss?", target: "Whole location", tier: "Wildlife & Field Sighting" };
+  if (bank) {
+    const sc = (lastToggledId && bank.SCENARIOS.find(s => (!s.layers || s.layers.includes(lastToggledId)) && s.test(bankCtx)))
+      || bank.SCENARIOS.find(s => s.test(bankCtx));
+    if (sc) {
+      synthText = sc.render(bankVars);
+      matchedTag = `${sc.id.replace(/_/g, " ")} · ${biome}`;
+      if (sc.ask) ask = sc.ask(bankVars);
+      const coarseNotNamed = resList.length > 0 && !["HEAT_VS_AIR_ANOMALY","TWO_RAIN_MODELS_DIVERGE","AIR_NO2_VS_DARK_NIGHT","BRIGHT_NIGHT_LOW_NO2"].includes(sc.id);
+      if (coarseNotNamed) {
+        synthText += ` Meanwhile, ${span} regional grids smooth surrounding ${localFeatures} into a single average.`;
+      } else if (ctx.isMixedEdge && !["MIXED_BOUNDARY_PIXEL_3X3","SHARP_DEM_EDGE_3X3"].includes(sc.id)) {
+        synthText += ` Surrounding 60 m pixels also mix multiple land classes, raising edge-classification error.`;
+      }
+    } else if (sig && bank.BIOME_SIGNATURES[biome]?.[sig]) {
+      synthText = bank.BIOME_SIGNATURES[biome][sig](bankVars);
+      matchedTag = `${biome} · [${sig}]`;
+      if (bank.getBiomeAsk) ask = bank.getBiomeAsk(biome, sig, bankVars, bankCtx);
+    } else if (bank.SOLO_FALLBACKS[ids[0]]) {
+      synthText = bank.SOLO_FALLBACKS[ids[0]](bankVars);
+      matchedTag = `${ids[0]} · ${biome}`;
+      if (bank.SOLO_ASK?.[ids[0]]) ask = bank.SOLO_ASK[ids[0]](bankVars);
+    }
+  }
+
+  host.innerHTML = `
+    <div class="lens-card">
+      <div class="card-hdr"><span>Active Layer Lens</span><span class="badge b-cyan">${ids.length} ACTIVE</span></div>
+      <div class="lens-pills">${pills}</div>
+      <div class="lens-sec">
+        <div class="lens-lbl" style="color:var(--cyan)">Layer Readings (Thresholds)</div>
+        ${tier1Html}
+      </div>
+      <div class="lens-sec">
+        <div class="lens-lbl" style="color:var(--amber)">Blind Spot Synthesis · ${escapeHtml(matchedTag)}</div>
+        <div class="lens-synth">${escapeHtml(synthText)}</div>
+      </div>
+      <div class="lens-ask" title="Click to prefill target & category below" onclick="prefillQuestion('${escapeHtml(ask.target)}', '${escapeHtml(ask.tier || 'Wildlife & Field Sighting')}')"><b>UNANSWERED</b>${escapeHtml(ask.q)}</div>
+    </div>
+  `;
+}
+
+function renderGroundPanel(lat, lon, cell, focal) {
+  const userNotes = loadUserNotes();
+  const starterNotes = focal ? focal.notes.map(n => ({
+    ...n, lat: focal.lat, lon: focal.lon, targetSensor: (focal.id === "beelitz_heath" || focal.id === "core_mangrove") ? "Land Cover (AI)" : "Whole location", status: "Example Prompt"
+  })) : [];
+  const allNotes = [...userNotes, ...starterNotes];
+
+  document.getElementById("rightPanelBody").innerHTML = `
+    <div class="card">
+      <div class="card-hdr"><span>Selected Coordinate</span><span class="badge b-cyan">${cell.s2_clr}% clear sky</span></div>
+      <div class="coord-line">${lat.toFixed(5)}°N, ${lon.toFixed(5)}°E</div>
+    </div>
+
+    <div id="layerLensCard"></div>
+
+    <div class="card">
+      <div class="card-hdr"><span>Add Note</span></div>
+      <div class="form-group">
+        <label>Target layer</label>
+        <select id="noteTarget">
+          <option value="Whole location">Whole location</option>
+          <option value="Land Cover (AI)">Land Cover (AI)</option>
+          <option value="Tree Height (GEDI / ETH / Meta)">Tree Height (GEDI / ETH / Meta)</option>
+          <option value="Water & SWOT">Water &amp; SWOT</option>
+          <option value="Basemap Photo Date">Basemap Photo Date</option>
+          <option value="Wildlife (GBIF)">Wildlife (GBIF)</option>
+          <option value="Climate, Rain & Air">Climate, Rain &amp; Air</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Category</label>
+        <select id="noteTier">
+          <option value="Wildlife & Field Sighting">Wildlife &amp; Field Sighting</option>
+          <option value="Local Memory & Knowledge">Local Memory &amp; Knowledge</option>
+          <option value="Open Question / Speculation">Open Question / Speculation</option>
+          <option value="Dispute Sensor Data">Dispute Sensor Data</option>
+        </select>
+      </div>
+      <div class="form-row-2">
+        <div>
+          <label>Date</label>
+          <input type="date" id="noteDate" value="2026-06-15" />
+        </div>
+        <div>
+          <label>Role (optional)</label>
+          <input type="text" id="noteAuthor" placeholder="Ecologist / resident" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Observation</label>
+        <textarea id="noteText" rows="2" placeholder="Observed species, water state, land use, or change"></textarea>
+      </div>
+      <button class="btn-primary" onclick="submitNote(${lat}, ${lon}, ${cell.s2_clr})">Add Observation</button>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span>Notes (${allNotes.length})</span></div>
+      ${allNotes.map(n => `
+        <div class="note-item">
+          <div class="note-meta">
+            <span class="badge ${tierBadgeClass(n.tier)}">${escapeHtml(n.tier)}</span>
+            <span class="badge ${n.status === 'Example Prompt' ? 'b-violet' : 'b-amber'}">${escapeHtml(n.status || 'Open for Peer Review')}</span>
+          </div>
+          <div style="font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-bottom:3px">
+            Re: <b>${escapeHtml(n.targetSensor || 'Whole location')}</b> · ${escapeHtml(n.author || 'Participant')} (${escapeHtml(n.date)})
+          </div>
+          <div class="note-text">${escapeHtml(n.text)}</div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+  renderLayerLens();
+}
+
+function submitNote(lat, lon, s2Clr) {
+  const targetSensor = document.getElementById("noteTarget").value;
+  const tier = document.getElementById("noteTier").value;
+  const date = document.getElementById("noteDate").value || "2026-06-15";
+  const author = (document.getElementById("noteAuthor").value || "").trim() || "Participant";
+  const text = (document.getElementById("noteText").value || "").trim();
+  if (!text) return;
+  const arr = loadUserNotes();
+  arr.unshift({ targetSensor, tier, date, author, text, lat, lon, s2_clr: s2Clr, status: "Open for Peer Review" });
+  saveUserNotes(arr);
+  renderNotePins();
+  const focal = activeFocalId ? DATA.focal_sites.find(s => s.id === activeFocalId) : null;
+  renderGroundPanel(lat, lon, sampleAllAt(lat, lon), focal);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
+}
+
+init();
+</script>
+</body>
+</html>
